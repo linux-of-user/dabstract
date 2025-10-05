@@ -1,0 +1,383 @@
+name: Security Audit
+
+on:
+  schedule:
+    # Run daily at midnight UTC
+    - cron: '0 0 * * *'
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
+      - name: Cache cargo index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/git
+          key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-index-
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Run cargo audit
+        id: cargo-audit
+        run: |
+          cargo audit --json > audit-report.json || true
+          cargo audit
+        continue-on-error: true
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-audit-report
+          path: audit-report.json
+          retention-days: 30
+
+      - name: Create issue for vulnerabilities
+        if: failure() && github.event_name == 'schedule'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = JSON.parse(fs.readFileSync('audit-report.json', 'utf8'));
+            
+            if (report.vulnerabilities && report.vulnerabilities.vulnerabilities.length > 0) {
+              const vulns = report.vulnerabilities.vulnerabilities;
+              const body = `## Security Vulnerabilities Detected\n\n` +
+                `Found ${vulns.length} vulnerabilities in dependencies:\n\n` +
+                vulns.map(v => `- **${v.package.name}** (${v.package.version}): ${v.advisory.title}\n  - Severity: ${v.advisory.severity}\n  - ID: ${v.advisory.id}\n  - URL: ${v.advisory.url}`).join('\n\n');
+              
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `Security Alert: ${vulns.length} vulnerabilities detected`,
+                body: body,
+                labels: ['security', 'dependencies']
+              });
+            }
+
+  deny:
+    name: Cargo Deny Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked
+
+      - name: Create deny.toml if not exists
+        run: |
+          if [ ! -f deny.toml ]; then
+            cat > deny.toml << 'EOF'
+          [advisories]
+          db-path = "~/.cargo/advisory-db"
+          db-urls = ["https://github.com/rustsec/advisory-db"]
+          vulnerability = "deny"
+          unmaintained = "warn"
+          yanked = "warn"
+          notice = "warn"
+          ignore = []
+
+          [licenses]
+          unlicensed = "deny"
+          allow = [
+              "MIT",
+              "Apache-2.0",
+              "Apache-2.0 WITH LLVM-exception",
+              "BSD-2-Clause",
+              "BSD-3-Clause",
+              "ISC",
+              "Unicode-DFS-2016",
+              "Zlib",
+              "CC0-1.0",
+          ]
+          deny = []
+          copyleft = "warn"
+          allow-osi-fsf-free = "both"
+          default = "deny"
+          confidence-threshold = 0.8
+
+          [bans]
+          multiple-versions = "warn"
+          wildcards = "allow"
+          highlight = "all"
+          deny = []
+          skip = []
+          skip-tree = []
+
+          [sources]
+          unknown-registry = "warn"
+          unknown-git = "warn"
+          allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+          allow-git = []
+          EOF
+          fi
+
+      - name: Run cargo deny check advisories
+        run: cargo deny check advisories
+
+      - name: Run cargo deny check licenses
+        run: cargo deny check licenses
+
+      - name: Run cargo deny check bans
+        run: cargo deny check bans
+
+      - name: Run cargo deny check sources
+        run: cargo deny check sources
+
+      - name: Generate deny report
+        if: always()
+        run: |
+          cargo deny check --format json > deny-report.json || true
+
+      - name: Upload deny report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cargo-deny-report
+          path: deny-report.json
+          retention-days: 30
+
+  outdated:
+    name: Check Outdated Dependencies
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
+      - name: Install cargo-outdated
+        run: cargo install cargo-outdated --locked
+
+      - name: Run cargo outdated
+        id: outdated
+        run: |
+          cargo outdated --format json > outdated-report.json || true
+          cargo outdated --root-deps-only
+        continue-on-error: true
+
+      - name: Upload outdated report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: outdated-dependencies-report
+          path: outdated-report.json
+          retention-days: 30
+
+  sast:
+    name: Static Analysis Security Testing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-build-sast-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-build-sast-
+
+      - name: Install cargo-geiger
+        run: cargo install cargo-geiger --locked
+
+      - name: Run cargo-geiger
+        id: geiger
+        run: |
+          cargo geiger --output-format Json > geiger-report.json || true
+          cargo geiger --all-features --all-targets
+        continue-on-error: true
+
+      - name: Upload geiger report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cargo-geiger-report
+          path: geiger-report.json
+          retention-days: 30
+
+      - name: Check for unsafe code
+        run: |
+          echo "## Unsafe Code Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Analyzing unsafe code usage across the workspace..." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cargo geiger --output-format GitHubMarkdown >> $GITHUB_STEP_SUMMARY || true
+
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-3.0, LGPL-3.0, AGPL-3.0
+          comment-summary-in-pr: always
+
+  security-summary:
+    name: Security Summary
+    runs-on: ubuntu-latest
+    needs: [audit, deny, outdated, sast]
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Download all reports
+        uses: actions/download-artifact@v4
+        with:
+          path: security-reports
+
+      - name: Generate security summary
+        run: |
+          echo "# Security Audit Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Job Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cargo Audit**: ${{ needs.audit.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cargo Deny**: ${{ needs.deny.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Outdated Check**: ${{ needs.outdated.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **SAST (Geiger)**: ${{ needs.sast.result }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Reports" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Detailed reports have been uploaded as workflow artifacts." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Recommendations" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "1. Review all security vulnerabilities and update dependencies" >> $GITHUB_STEP_SUMMARY
+          echo "2. Check license compliance for all dependencies" >> $GITHUB_STEP_SUMMARY
+          echo "3. Update outdated dependencies to latest stable versions" >> $GITHUB_STEP_SUMMARY
+          echo "4. Minimize unsafe code usage and document necessary unsafe blocks" >> $GITHUB_STEP_SUMMARY
+          echo "5. Enable Dependabot for automated dependency updates" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload combined security report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: combined-security-report
+          path: security-reports/
+          retention-days: 90
+
+  notify:
+    name: Security Notifications
+    runs-on: ubuntu-latest
+    needs: [audit, deny, outdated, sast]
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create security issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = {
+              audit: '${{ needs.audit.result }}',
+              deny: '${{ needs.deny.result }}',
+              outdated: '${{ needs.outdated.result }}',
+              sast: '${{ needs.sast.result }}'
+            };
+            
+            const failedJobs = Object.entries(jobs)
+              .filter(([_, result]) => result === 'failure')
+              .map(([job, _]) => job);
+            
+            if (failedJobs.length > 0) {
+              const body = `## ⚠️ Security Audit Failed\n\n` +
+                `The scheduled security audit has detected issues.\n\n` +
+                `### Failed Checks\n\n` +
+                failedJobs.map(job => `- ${job}`).join('\n') +
+                `\n\n### Action Required\n\n` +
+                `Please review the workflow run and address the security issues:\n` +
+                `${context.payload.repository.html_url}/actions/runs/${context.runId}\n\n` +
+                `### Next Steps\n\n` +
+                `1. Review the detailed reports in the workflow artifacts\n` +
+                `2. Update vulnerable dependencies\n` +
+                `3. Address any license compliance issues\n` +
+                `4. Review and minimize unsafe code usage\n` +
+                `5. Re-run the security audit to verify fixes\n\n` +
+                `---\n` +
+                `*This issue was automatically created by the security audit workflow.*`;
+              
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `🔒 Security Audit Failed - ${new Date().toISOString().split('T')[0]}`,
+                body: body,
+                labels: ['security', 'automated', 'priority:high']
+              });
+            }

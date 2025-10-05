@@ -1,0 +1,79 @@
+[package]
+name = "universal-db-ffi"
+version = "0.1.0"
+edition = "2021"
+authors = ["Universal DB Abstraction Layer Contributors"]
+license = "MIT OR Apache-2.0"
+description = "Foreign Function Interface bindings for the Universal Database Abstraction Layer"
+repository = "https://github.com/yourusername/universal-db-abstraction-layer"
+keywords = ["ffi", "bindings", "database", "c", "python"]
+categories = ["api-bindings", "database", "ffi"]
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+# Workspace crates
+universal-db-core = { path = "../core" }
+universal-db-security = { path = "../security" }
+universal-db-cache = { path = "../cache" }
+universal-db-sharding = { path = "../sharding" }
+
+# FFI dependencies
+safer-ffi = { workspace = true }
+libc = { workspace = true }
+pyo3 = { workspace = true, optional = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+
+# Utilities
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+
+# WASM support
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+web-sys = { version = "0.3", optional = true }
+
+[build-dependencies]
+cbindgen = { workspace = true }
+
+[features]
+default = ["c-bindings"]
+
+# Language-specific bindings
+c-bindings = []
+python-bindings = ["pyo3"]
+java-bindings = []
+go-bindings = []
+wasm-bindings = ["wasm-bindgen", "wasm-bindgen-futures", "js-sys", "web-sys"]
+
+# Feature combinations
+all-bindings = ["c-bindings", "python-bindings", "java-bindings", "go-bindings", "wasm-bindings"]
+
+# Security features (passed through to core)
+encryption = []
+rbac = []
+audit = []
+
+# Database features (passed through to core)
+sql = []
+nosql = []
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

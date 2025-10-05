@@ -1,0 +1,120 @@
+[package]
+name = "universal-db-benchmarks"
+version = "0.1.0"
+edition = "2021"
+authors = ["Universal DB Abstraction Layer Contributors"]
+license = "MIT OR Apache-2.0"
+description = "Performance benchmarks for the Universal Database Abstraction Layer"
+publish = false
+
+[[bin]]
+name = "benchmark-runner"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace crates
+universal-db-core = { path = "../core" }
+universal-db-security = { path = "../security" }
+universal-db-cache = { path = "../cache" }
+universal-db-sharding = { path = "../sharding" }
+universal-db-sql-engine = { path = "../sql-engine" }
+universal-db-nosql-adapters = { path = "../nosql-adapters" }
+
+# Benchmarking
+criterion = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Database drivers for benchmarking
+sqlx = { workspace = true }
+mongodb = { workspace = true }
+redis = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Testing utilities
+fake = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+testcontainers = { workspace = true }
+
+[[bench]]
+name = "read_benchmarks"
+harness = false
+path = "benches/read_benchmarks.rs"
+
+[[bench]]
+name = "write_benchmarks"
+harness = false
+path = "benches/write_benchmarks.rs"
+
+[[bench]]
+name = "transaction_benchmarks"
+harness = false
+path = "benches/transaction_benchmarks.rs"
+
+[[bench]]
+name = "security_benchmarks"
+harness = false
+path = "benches/security_benchmarks.rs"
+
+[[bench]]
+name = "cache_benchmarks"
+harness = false
+path = "benches/cache_benchmarks.rs"
+
+[[bench]]
+name = "sharding_benchmarks"
+harness = false
+path = "benches/sharding_benchmarks.rs"
+
+[[bench]]
+name = "query_parser_benchmarks"
+harness = false
+path = "benches/query_parser_benchmarks.rs"
+
+[[bench]]
+name = "nosql_benchmarks"
+harness = false
+path = "benches/nosql_benchmarks.rs"
+
+[[bench]]
+name = "concurrent_benchmarks"
+harness = false
+path = "benches/concurrent_benchmarks.rs"
+
+[[bench]]
+name = "end_to_end_benchmarks"
+harness = false
+path = "benches/end_to_end_benchmarks.rs"
+
+[features]
+default = []
+all-databases = ["postgres", "mysql", "mongodb", "redis"]
+postgres = []
+mysql = []
+mongodb = []
+redis = []
+cassandra = []
+with-security = []
+with-caching = []
+with-sharding = []

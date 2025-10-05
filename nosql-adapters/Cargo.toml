@@ -1,0 +1,73 @@
+[package]
+name = "universal-db-nosql-adapters"
+version = "0.1.0"
+edition = "2021"
+authors = ["Universal DB Abstraction Layer Contributors"]
+license = "MIT OR Apache-2.0"
+description = "NoSQL database adapters with unified interface and SQL-to-NoSQL query translation"
+repository = "https://github.com/yourusername/universal-db-abstraction-layer"
+keywords = ["database", "nosql", "mongodb", "redis", "cassandra"]
+categories = ["database", "api-bindings"]
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+# Database drivers - NoSQL
+mongodb = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
+cassandra-cpp = { workspace = true, optional = true }
+elasticsearch = { workspace = true, optional = true }
+surrealdb = { workspace = true, optional = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+
+# SQL parsing for translation
+sqlparser = { workspace = true }
+
+# Utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+bytes = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }
+testcontainers = { workspace = true }
+tempfile = { workspace = true }
+serial_test = { workspace = true }
+
+[features]
+default = []
+all = ["mongodb", "redis", "cassandra", "elasticsearch", "surrealdb"]
+
+# Individual database features
+mongodb = ["dep:mongodb"]
+redis = ["dep:redis"]
+cassandra = ["dep:cassandra-cpp"]
+elasticsearch = ["dep:elasticsearch"]
+surrealdb = ["dep:surrealdb"]
+
+# Database type groups
+document-stores = ["mongodb"]
+key-value-stores = ["redis"]
+wide-column-stores = ["cassandra"]
+search-engines = ["elasticsearch"]
+multi-model = ["surrealdb"]
+
+# SQL translation features
+sql-translation = []
+advanced-queries = []

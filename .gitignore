@@ -1,0 +1,53 @@
+.github/instructions/kluster-code-verify.instructions.md
+.kluster
+
+# Rust-specific
+/target/
+Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# IDE/Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Build artifacts
+*.o
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+
+# Testing
+/coverage/
+*.profraw
+*.profdata
+
+# Documentation
+/target/doc/
+/docs/build/
+
+# Environment
+.env
+.env.local
+*.log
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# FFI generated files
+/ffi-bindings/bindings/generated/
+
+# Benchmarks
+/benchmarks/results/
+*.criterion/
+
+# Docker
+.dockerignore

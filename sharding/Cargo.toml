@@ -1,0 +1,60 @@
+[package]
+name = "universal-db-sharding"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "Database sharding module with multiple strategies and automatic rebalancing"
+repository.workspace = true
+keywords = ["database", "sharding", "distributed", "scaling"]
+categories = ["database"]
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+# Sharding algorithms
+consistent-hash = { workspace = true }
+rendezvous-hash = { workspace = true }
+raft = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+
+# Utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+futures = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }
+criterion = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+serial_test = { workspace = true }
+
+[features]
+default = ["hash-sharding", "consistent-hashing"]
+all-strategies = ["hash-sharding", "range-sharding", "geo-sharding", "consistent-hashing"]
+hash-sharding = []
+range-sharding = []
+geo-sharding = []
+consistent-hashing = []
+
+[[bench]]
+name = "sharding_benchmarks"
+harness = false

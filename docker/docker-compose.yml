@@ -1,0 +1,478 @@
+# Docker Compose configuration for Universal Database Abstraction Layer
+# Provides complete local development environment with all supported databases
+
+version: '3.9'
+
+# ============================================================================
+# Networks - Custom bridge network for service communication
+# ============================================================================
+networks:
+  universaldb-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# ============================================================================
+# Volumes - Named volumes for data persistence
+# ============================================================================
+volumes:
+  postgres-data:
+    driver: local
+  mysql-data:
+    driver: local
+  mongodb-data:
+    driver: local
+  redis-data:
+    driver: local
+  cassandra-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
+  app-logs:
+    driver: local
+  app-config:
+    driver: local
+
+# ============================================================================
+# Services - All application and database services
+# ============================================================================
+services:
+  # --------------------------------------------------------------------------
+  # PostgreSQL Database Service
+  # --------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: universaldb-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-universaldb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-universaldb_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-universaldb}
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-scripts/postgres:/docker-entrypoint-initdb.d:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-universaldb} -d ${POSTGRES_DB:-universaldb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=200"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=1GB"
+      - "-c"
+      - "maintenance_work_mem=64MB"
+      - "-c"
+      - "checkpoint_completion_target=0.9"
+      - "-c"
+      - "wal_buffers=16MB"
+      - "-c"
+      - "default_statistics_target=100"
+      - "-c"
+      - "random_page_cost=1.1"
+      - "-c"
+      - "effective_io_concurrency=200"
+      - "-c"
+      - "work_mem=2MB"
+      - "-c"
+      - "min_wal_size=1GB"
+      - "-c"
+      - "max_wal_size=4GB"
+
+  # --------------------------------------------------------------------------
+  # MySQL Database Service
+  # --------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.2
+    container_name: universaldb-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-universaldb}
+      MYSQL_USER: ${MYSQL_USER:-universaldb}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-universaldb_secret}
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./init-scripts/mysql:/docker-entrypoint-initdb.d:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_secret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_unicode_ci"
+      - "--max_connections=200"
+      - "--innodb_buffer_pool_size=256M"
+      - "--innodb_log_file_size=64M"
+      - "--innodb_flush_log_at_trx_commit=2"
+      - "--innodb_flush_method=O_DIRECT"
+      - "--default-authentication-plugin=mysql_native_password"
+
+  # --------------------------------------------------------------------------
+  # MongoDB Database Service
+  # --------------------------------------------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: universaldb-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin_secret}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-universaldb}
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongodb-data:/data/db
+      - ./init-scripts/mongodb:/docker-entrypoint-initdb.d:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    command:
+      - "--wiredTigerCacheSizeGB"
+      - "0.5"
+      - "--auth"
+
+  # --------------------------------------------------------------------------
+  # Redis Cache Service
+  # --------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: universaldb-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    command:
+      - "redis-server"
+      - "/usr/local/etc/redis/redis.conf"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:-redis_secret}"
+      - "--maxmemory"
+      - "256mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+      - "--appendonly"
+      - "yes"
+      - "--appendfsync"
+      - "everysec"
+
+  # --------------------------------------------------------------------------
+  # Cassandra Database Service (Optional)
+  # --------------------------------------------------------------------------
+  cassandra:
+    image: cassandra:5.0
+    container_name: universaldb-cassandra
+    restart: unless-stopped
+    environment:
+      CASSANDRA_CLUSTER_NAME: ${CASSANDRA_CLUSTER_NAME:-UniversalDBCluster}
+      CASSANDRA_DC: ${CASSANDRA_DC:-dc1}
+      CASSANDRA_RACK: ${CASSANDRA_RACK:-rack1}
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 256
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+    ports:
+      - "${CASSANDRA_PORT:-9042}:9042"
+      - "${CASSANDRA_JMX_PORT:-7199}:7199"
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe cluster' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    profiles:
+      - full
+      - cassandra
+
+  # --------------------------------------------------------------------------
+  # Prometheus Monitoring Service
+  # --------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: universaldb-prometheus
+    restart: unless-stopped
+    user: root
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+      - "--web.enable-lifecycle"
+    depends_on:
+      - app
+
+  # --------------------------------------------------------------------------
+  # Grafana Dashboard Service
+  # --------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: universaldb-grafana
+    restart: unless-stopped
+    user: root
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin_secret}
+      GF_INSTALL_PLUGINS: ${GRAFANA_PLUGINS:-}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/universaldb-overview.json
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - prometheus
+
+  # --------------------------------------------------------------------------
+  # Universal DB Application Service
+  # --------------------------------------------------------------------------
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        RUST_VERSION: ${RUST_VERSION:-latest}
+    image: universaldb:latest
+    container_name: universaldb-app
+    restart: unless-stopped
+    environment:
+      # Rust configuration
+      RUST_LOG: ${RUST_LOG:-info}
+      RUST_BACKTRACE: ${RUST_BACKTRACE:-1}
+      
+      # Database connections
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_URL: postgresql://${POSTGRES_USER:-universaldb}:${POSTGRES_PASSWORD:-universaldb_secret}@postgres:5432/${POSTGRES_DB:-universaldb}
+      MYSQL_URL: mysql://${MYSQL_USER:-universaldb}:${MYSQL_PASSWORD:-universaldb_secret}@mysql:3306/${MYSQL_DATABASE:-universaldb}
+      MONGODB_URL: mongodb://${MONGO_ROOT_USERNAME:-admin}:${MONGO_ROOT_PASSWORD:-admin_secret}@mongodb:27017/${MONGO_DATABASE:-universaldb}?authSource=admin
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redis_secret}@redis:6379
+      CASSANDRA_URL: cassandra://cassandra:9042
+      
+      # Cache configuration
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      CACHE_TYPE: ${CACHE_TYPE:-redis}
+      CACHE_TTL: ${CACHE_TTL:-3600}
+      CACHE_MAX_SIZE: ${CACHE_MAX_SIZE:-1000}
+      
+      # Security configuration
+      SECURITY_ENCRYPTION_ENABLED: ${SECURITY_ENCRYPTION_ENABLED:-true}
+      SECURITY_ENCRYPTION_ALGORITHM: ${SECURITY_ENCRYPTION_ALGORITHM:-aes256}
+      SECURITY_RBAC_ENABLED: ${SECURITY_RBAC_ENABLED:-true}
+      SECURITY_AUDIT_ENABLED: ${SECURITY_AUDIT_ENABLED:-true}
+      SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET:-change_this_secret_in_production}
+      SECURITY_JWT_EXPIRATION: ${SECURITY_JWT_EXPIRATION:-3600}
+      
+      # Sharding configuration
+      SHARDING_ENABLED: ${SHARDING_ENABLED:-false}
+      SHARDING_STRATEGY: ${SHARDING_STRATEGY:-hash}
+      SHARDING_COUNT: ${SHARDING_COUNT:-4}
+      
+      # Web API configuration
+      WEB_API_HOST: ${WEB_API_HOST:-0.0.0.0}
+      WEB_API_PORT: ${WEB_API_PORT:-8080}
+      WEB_API_WORKERS: ${WEB_API_WORKERS:-4}
+      WEB_API_MAX_CONNECTIONS: ${WEB_API_MAX_CONNECTIONS:-1000}
+      WEB_API_REQUEST_TIMEOUT: ${WEB_API_REQUEST_TIMEOUT:-30}
+      
+      # Metrics configuration
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      METRICS_PORT: ${METRICS_PORT:-9090}
+      METRICS_PATH: ${METRICS_PATH:-/metrics}
+      
+      # Observability
+      TRACING_ENABLED: ${TRACING_ENABLED:-true}
+      TRACING_LEVEL: ${TRACING_LEVEL:-info}
+      OPENTELEMETRY_ENABLED: ${OPENTELEMETRY_ENABLED:-false}
+      OPENTELEMETRY_ENDPOINT: ${OPENTELEMETRY_ENDPOINT:-}
+      
+      # Performance tuning
+      CONNECTION_POOL_SIZE: ${CONNECTION_POOL_SIZE:-10}
+      CONNECTION_POOL_TIMEOUT: ${CONNECTION_POOL_TIMEOUT:-30}
+      QUERY_TIMEOUT: ${QUERY_TIMEOUT:-30}
+      TRANSACTION_TIMEOUT: ${TRANSACTION_TIMEOUT:-60}
+      
+      # Feature flags
+      FEATURE_SQL_SUPPORT: ${FEATURE_SQL_SUPPORT:-true}
+      FEATURE_NOSQL_SUPPORT: ${FEATURE_NOSQL_SUPPORT:-true}
+      FEATURE_FFI_BINDINGS: ${FEATURE_FFI_BINDINGS:-false}
+      FEATURE_EXPERIMENTAL: ${FEATURE_EXPERIMENTAL:-false}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+      - "${APP_METRICS_PORT:-9091}:9090"
+    volumes:
+      - app-logs:/app/logs
+      - app-config:/app/config
+      - ./config/app:/app/config:ro
+    networks:
+      - universaldb-network
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/universal-db-cli", "monitor", "--health-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+# ============================================================================
+# Additional Configuration Notes
+# ============================================================================
+# 
+# Environment Variables:
+# - Copy .env.example to .env and customize values
+# - All services support environment variable overrides
+# - Secrets should be managed via Docker secrets in production
+#
+# Profiles:
+# - Default: postgres, mysql, mongodb, redis, app, prometheus, grafana
+# - Full: Includes cassandra (use: docker-compose --profile full up)
+# - Cassandra: Only cassandra (use: docker-compose --profile cassandra up)
+#
+# Usage:
+# - Start all services: docker-compose up -d
+# - Start with Cassandra: docker-compose --profile full up -d
+# - View logs: docker-compose logs -f [service_name]
+# - Stop all services: docker-compose down
+# - Remove volumes: docker-compose down -v
+#
+# Ports:
+# - PostgreSQL: 5432
+# - MySQL: 3306
+# - MongoDB: 27017
+# - Redis: 6379
+# - Cassandra: 9042 (optional)
+# - Application: 8080
+# - Application Metrics: 9091
+# - Prometheus: 9090
+# - Grafana: 3000
+#
+# Data Persistence:
+# - All databases use named volumes for data persistence
+# - Volumes persist even after containers are removed
+# - Use 'docker-compose down -v' to remove volumes
+#
+# Networking:
+# - All services communicate via custom bridge network
+# - Services can reference each other by service name
+# - Network subnet: 172.28.0.0/16
+#
+# Health Checks:
+# - All services have health check configurations
+# - App service waits for database health before starting
+# - Health status: docker-compose ps
+#
+# Security:
+# - Change default passwords in production
+# - Use Docker secrets for sensitive data
+# - Run containers as non-root users
+# - Enable TLS/SSL for production deployments
+#
+# Monitoring:
+# - Prometheus scrapes metrics from app service
+# - Grafana provides visualization dashboards
+# - Access Grafana at http://localhost:3000
+# - Default credentials: admin/admin_secret
+#
+# Scaling:
+# - Scale app service: docker-compose up -d --scale app=3
+# - Load balancing requires additional configuration
+# - Database replication not configured by default
+#
+# Development:
+# - Mount source code for hot reload (add volume mapping)
+# - Use docker-compose.override.yml for local customizations
+# - Enable debug logging: RUST_LOG=debug
+#
+# Production Considerations:
+# - Use specific image tags instead of 'latest'
+# - Configure resource limits appropriately
+# - Set up backup strategies for volumes
+# - Use external secret management
+# - Configure proper logging and monitoring
+# - Enable SSL/TLS for all connections
+# - Implement proper network security
+# - Regular security updates and patches
+#
+# ============================================================================

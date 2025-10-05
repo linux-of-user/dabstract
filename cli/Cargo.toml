@@ -1,0 +1,112 @@
+[package]
+name = "universal-db-cli"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "Command-line interface tool for universal database abstraction layer"
+repository.workspace = true
+keywords = ["database", "cli", "management", "migration", "monitoring"]
+categories = ["command-line-utilities", "database"]
+
+[[bin]]
+name = "udb"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace crates
+universal-db-core = { path = "../core" }
+universal-db-security = { path = "../security" }
+universal-db-cache = { path = "../cache" }
+universal-db-sharding = { path = "../sharding" }
+universal-db-sql-engine = { path = "../sql-engine" }
+universal-db-nosql-adapters = { path = "../nosql-adapters" }
+
+# CLI framework
+clap = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Configuration
+config = { workspace = true }
+dotenv = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+color-eyre = { workspace = true }
+
+# Logging and tracing
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Utilities
+chrono = { workspace = true }
+uuid = { workspace = true }
+url = { workspace = true }
+
+# Terminal UI
+crossterm = "0.27"
+indicatif = "0.17"
+console = "0.15"
+dialoguer = "0.11"
+tabled = "0.15"
+colored = "2.1"
+
+# File operations
+tempfile = { workspace = true }
+
+# Compression (for backups)
+flate2 = "1.0"
+tar = "0.4"
+
+# Cloud storage (for backups)
+rusoto_core = { version = "0.48", optional = true }
+rusoto_s3 = { version = "0.48", optional = true }
+azure_storage = { version = "0.19", optional = true }
+google-cloud-storage = { version = "0.16", optional = true }
+
+[features]
+default = ["init", "migrate", "backup", "monitor"]
+
+# Command features
+init = []
+migrate = []
+backup = ["restore"]
+restore = []
+monitor = []
+query = []
+security-mgmt = []
+cache-mgmt = []
+shard-mgmt = []
+
+# Cloud backup features
+cloud-backup = ["aws-backup", "azure-backup", "gcs-backup"]
+aws-backup = ["rusoto_core", "rusoto_s3"]
+azure-backup = ["azure_storage"]
+gcs-backup = ["google-cloud-storage"]
+
+# All commands
+all-commands = [
+    "init",
+    "migrate",
+    "backup",
+    "restore",
+    "monitor",
+    "query",
+    "security-mgmt",
+    "cache-mgmt",
+    "shard-mgmt",
+]
+
+# Interactive mode
+interactive = []
+
+# Advanced features
+advanced = ["cloud-backup", "all-commands", "interactive"]

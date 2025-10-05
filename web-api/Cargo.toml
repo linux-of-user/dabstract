@@ -1,0 +1,150 @@
+[package]
+name = "universal-db-web-api"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "REST API server for universal database abstraction layer with authentication and rate limiting"
+repository.workspace = true
+keywords = ["database", "api", "rest", "web", "server"]
+categories = ["web-programming::http-server", "database"]
+
+[[bin]]
+name = "universal-db-web-api"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace crates
+universal-db-core = { path = "../core" }
+universal-db-security = { path = "../security" }
+universal-db-cache = { path = "../cache" }
+universal-db-sharding = { path = "../sharding" }
+universal-db-sql-engine = { path = "../sql-engine" }
+universal-db-nosql-adapters = { path = "../nosql-adapters" }
+
+# Web framework
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+hyper = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Authentication & Authorization
+jsonwebtoken = { workspace = true }
+oauth2 = { workspace = true }
+openidconnect = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+opentelemetry = { workspace = true }
+prometheus = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+color-eyre = { workspace = true }
+
+# Configuration
+config = { workspace = true }
+dotenv = { workspace = true }
+clap = { workspace = true }
+
+# Utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+url = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+
+# Rate limiting
+governor = "0.6"
+tower-governor = "0.3"
+
+# CORS
+tower-cors = "0.2"
+
+# Request validation
+validator = { version = "0.16", features = ["derive"] }
+
+# OpenAPI/Swagger
+utoipa = { version = "4.1", features = ["axum_extras", "chrono", "uuid"] }
+utoipa-swagger-ui = { version = "5.0", features = ["axum"] }
+
+# Compression
+async-compression = { version = "0.4", features = ["tokio", "gzip", "brotli", "zstd"] }
+
+# Session management
+tower-sessions = "0.9"
+
+# Metrics
+metrics = "0.21"
+metrics-exporter-prometheus = "0.13"
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+testcontainers = { workspace = true }
+mockall = { workspace = true }
+fake = { workspace = true }
+tempfile = { workspace = true }
+serial_test = { workspace = true }
+
+# HTTP testing
+reqwest = { version = "0.11", features = ["json", "cookies"] }
+wiremock = "0.5"
+
+[features]
+default = ["jwt-auth", "rate-limiting", "metrics", "swagger"]
+
+# Authentication methods
+jwt-auth = []
+oauth2-auth = []
+api-key-auth = []
+basic-auth = []
+all-auth = ["jwt-auth", "oauth2-auth", "api-key-auth", "basic-auth"]
+
+# API features
+rate-limiting = []
+cors = []
+compression = []
+websockets = []
+graphql = []
+grpc = []
+
+# Documentation
+swagger = []
+openapi = []
+
+# Monitoring
+metrics = []
+tracing = []
+health-checks = []
+
+# Security
+tls = []
+csrf-protection = []
+request-validation = []
+
+# Performance
+caching = []
+connection-pooling = []
+
+# Enterprise features
+multi-tenancy = []
+audit-logging = []
+quota-management = []
+
+# Development
+hot-reload = []
+debug-endpoints = []

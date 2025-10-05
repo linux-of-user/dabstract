@@ -1,0 +1,137 @@
+[package]
+name = "universal-db-security"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "Comprehensive security module for universal database abstraction layer with encryption, RBAC/ABAC, authentication, audit logging, and compliance features"
+repository.workspace = true
+keywords = ["security", "encryption", "rbac", "compliance", "audit"]
+categories = ["cryptography", "authentication"]
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+# Cryptography - Core
+ring = { workspace = true }
+aes-gcm = { workspace = true, optional = true }
+chacha20poly1305 = { workspace = true, optional = true }
+openssl = { workspace = true }
+sodiumoxide = { workspace = true }
+zeroize = { workspace = true }
+subtle = { workspace = true }
+
+# Authentication & Authorization
+jsonwebtoken = { workspace = true }
+casbin = { workspace = true, optional = true }
+oso = { workspace = true, optional = true }
+oauth2 = { workspace = true }
+openidconnect = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Logging and tracing
+tracing = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+bytes = { workspace = true }
+base64 = "0.21"
+hex = "0.4"
+rand = "0.8"
+argon2 = "0.5"
+bcrypt = "0.15"
+sha2 = "0.10"
+hmac = "0.12"
+
+# Key management
+rust-crypto = { version = "0.2", optional = true }
+
+# Audit logging
+serde_derive = "1.0"
+
+# Policy engine dependencies
+regex = "1.10"
+glob = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Linux-specific security libraries
+caps = "0.5"
+nix = { version = "0.27", features = ["user"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# macOS-specific security libraries
+security-framework = "2.9"
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+mockall = { workspace = true }
+serial_test = { workspace = true }
+tokio-test = "0.4"
+
+[features]
+default = ["aes256", "role-based", "audit"]
+
+# Encryption algorithms
+aes256 = ["aes-gcm"]
+chacha20 = ["chacha20poly1305"]
+all-encryption = ["aes256", "chacha20", "quantum-resistant"]
+
+# RBAC/ABAC types
+role-based = []
+attribute-based = []
+policy-based = ["casbin", "oso"]
+all-rbac = ["role-based", "attribute-based", "policy-based"]
+
+# Compliance standards
+gdpr = []
+hipaa = []
+pci-dss = []
+sox = []
+all-compliance = ["gdpr", "hipaa", "pci-dss", "sox"]
+
+# Audit features
+audit = []
+tamper-proof-logs = ["audit"]
+
+# Advanced features
+mfa = []
+saml = []
+quantum-resistant = []
+homomorphic-encryption = []
+hardware-security-module = []
+
+# Enterprise features
+enterprise = ["all-encryption", "all-rbac", "all-compliance", "mfa", "saml", "tamper-proof-logs"]
+
+# Experimental features
+experimental = ["quantum-resistant", "homomorphic-encryption", "hardware-security-module"]
+
+[[bench]]
+name = "encryption_benchmarks"
+harness = false
+
+[[bench]]
+name = "rbac_benchmarks"
+harness = false
+
+[[bench]]
+name = "audit_benchmarks"
+harness = false

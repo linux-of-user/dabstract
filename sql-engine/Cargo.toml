@@ -1,0 +1,84 @@
+[package]
+name = "universal-db-sql-engine"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "Advanced SQL parsing, planning, optimization, and execution engine supporting multiple SQL dialects"
+repository.workspace = true
+keywords = ["sql", "parser", "query-optimizer", "execution-engine", "database"]
+categories = ["database", "parser-implementations"]
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+# SQL parsing
+sqlparser = { workspace = true }
+nom = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+
+# Additional utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+parking_lot = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util", "macros"] }
+
+[features]
+default = ["rule-based"]
+
+# Query optimization strategies
+cost-based = []
+rule-based = []
+all-optimizations = ["cost-based", "rule-based"]
+
+# SQL dialect support
+postgres-dialect = []
+mysql-dialect = []
+sqlite-dialect = []
+mssql-dialect = []
+oracle-dialect = []
+all-dialects = ["postgres-dialect", "mysql-dialect", "sqlite-dialect", "mssql-dialect", "oracle-dialect"]
+
+# Execution features
+vectorized-execution = []
+parallel-execution = []
+streaming-execution = []
+
+# Advanced features
+query-caching = []
+prepared-statements = []
+statistics-collection = []
+
+[[bench]]
+name = "sql_parser"
+harness = false
+
+[[bench]]
+name = "query_optimizer"
+harness = false
+
+[[bench]]
+name = "execution_engine"
+harness = false

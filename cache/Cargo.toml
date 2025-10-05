@@ -1,0 +1,62 @@
+[package]
+name = "universal-db-cache"
+version = "0.1.0"
+edition = "2021"
+authors = ["Universal DB Abstraction Layer Contributors"]
+license = "MIT OR Apache-2.0"
+description = "Intelligent caching layer with multiple backends and eviction strategies for the Universal Database Abstraction Layer"
+repository = "https://github.com/yourusername/universal-db-abstraction-layer"
+keywords = ["cache", "database", "redis", "performance"]
+categories = ["caching", "database"]
+
+[lib]
+name = "universal_db_cache"
+path = "src/lib.rs"
+
+[dependencies]
+# Workspace dependencies
+moka = { workspace = true }
+cached = { workspace = true }
+redis = { workspace = true, optional = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+criterion = { workspace = true }
+tempfile = { workspace = true }
+testcontainers = { workspace = true }
+serial_test = { workspace = true }
+
+[features]
+default = ["in-memory-cache", "lru"]
+
+# Cache backends
+redis-cache = ["redis"]
+in-memory-cache = []
+distributed-cache = ["redis-cache"]
+
+# Eviction strategies
+lru = []
+lfu = []
+ttl = []
+adaptive = ["lru", "lfu", "ttl"]
+
+# Additional features
+compression = []
+encryption = []
+metrics = []
+all-features = ["redis-cache", "in-memory-cache", "distributed-cache", "lru", "lfu", "ttl", "adaptive", "compression", "encryption", "metrics"]
+
+[[bench]]
+name = "cache_benchmarks"
+harness = false

@@ -1,0 +1,194 @@
+[workspace]
+members = [
+    "core",
+    "security",
+    "cache",
+    "sharding",
+    "sql-engine",
+    "nosql-adapters",
+    "ffi-bindings",
+    "benchmarks",
+    "cli",
+    "web-api",
+]
+resolver = "2"
+
+[package]
+name = "universal-db-abstraction-layer"
+version = "0.1.0"
+edition = "2021"
+authors = ["Universal DB Abstraction Layer Contributors"]
+license = "MIT OR Apache-2.0"
+description = "A high-performance, security-first universal database abstraction layer supporting both SQL and NoSQL databases with multi-language FFI bindings"
+repository = "https://github.com/yourusername/universal-db-abstraction-layer"
+keywords = ["database", "abstraction", "sql", "nosql", "security"]
+categories = ["database", "api-bindings", "development-tools"]
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1.35", features = ["full"] }
+async-trait = "0.1"
+
+# Database drivers - SQL
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "mysql", "sqlite", "mssql", "any"] }
+diesel = { version = "2.1", features = ["postgres", "mysql", "sqlite"] }
+sea-orm = { version = "0.12", features = ["sqlx-postgres", "sqlx-mysql", "sqlx-sqlite", "runtime-tokio-rustls"] }
+
+# Database drivers - NoSQL
+mongodb = "2.8"
+redis = { version = "0.24", features = ["tokio-comp", "connection-manager", "streams", "cluster"] }
+cassandra-cpp = "3.0"
+elasticsearch = "8.5"
+clickhouse = "0.11"
+surrealdb = "1.1"
+
+# Security - Cryptography
+ring = "0.17"
+aes-gcm = "0.10"
+chacha20poly1305 = "0.10"
+openssl = { version = "0.10", features = ["vendored"] }
+sodiumoxide = "0.2"
+zeroize = { version = "1.7", features = ["derive"] }
+subtle = "2.5"
+
+# Security - Authentication & Authorization
+jsonwebtoken = "9.2"
+casbin = "2.2"
+oso = "0.27"
+oauth2 = "4.4"
+openidconnect = "3.4"
+
+# Caching
+moka = { version = "0.12", features = ["future"] }
+cached = "0.48"
+
+# Sharding
+consistent-hash = "0.2"
+rendezvous-hash = "0.3"
+raft = "0.7"
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+bincode = "1.3"
+prost = "0.12"
+flatbuffers = "23.5"
+
+# SQL parsing
+sqlparser = "0.41"
+nom = "7.1"
+
+# FFI
+cbindgen = "0.26"
+safer-ffi = "0.1"
+libc = "0.2"
+pyo3 = { version = "0.20", features = ["extension-module"] }
+
+# Observability
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+opentelemetry = { version = "0.21", features = ["rt-tokio"] }
+prometheus = "0.13"
+
+# Error handling
+thiserror = "1.0"
+anyhow = "1.0"
+color-eyre = "0.6"
+
+# Configuration
+config = "0.13"
+dotenv = "0.15"
+clap = { version = "4.4", features = ["derive", "env"] }
+
+# Testing
+criterion = { version = "0.5", features = ["html_reports", "async_tokio"] }
+proptest = "1.4"
+quickcheck = "1.0"
+testcontainers = "0.15"
+mockall = "0.12"
+fake = { version = "2.9", features = ["derive"] }
+tempfile = "3.8"
+serial_test = "3.0"
+
+# Web framework (for web-api)
+axum = { version = "0.7", features = ["macros", "ws"] }
+tower = { version = "0.4", features = ["full"] }
+tower-http = { version = "0.5", features = ["full"] }
+hyper = { version = "1.1", features = ["full"] }
+
+# Additional utilities
+uuid = { version = "1.6", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+url = { version = "2.5", features = ["serde"] }
+bytes = "1.5"
+futures = "0.3"
+parking_lot = "0.12"
+dashmap = "5.5"
+once_cell = "1.19"
+lazy_static = "1.4"
+
+[workspace.build-dependencies]
+tonic-build = "0.10"
+prost-build = "0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+inotify = { version = "0.10" }
+systemd = { version = "0.10" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.bench]
+inherits = "release"
+
+[workspace.metadata.features]
+default = ["sql", "caching"]
+all-databases = ["sql", "nosql"]
+sql = ["postgres", "mysql", "sqlite", "mssql"]
+nosql = ["mongodb", "redis", "cassandra", "elasticsearch"]
+postgres = []
+mysql = []
+sqlite = []
+mssql = []
+mongodb = []
+redis = []
+cassandra = []
+elasticsearch = []
+all-security = ["encryption", "rbac", "audit", "compliance"]
+encryption = ["aes256", "chacha20"]
+aes256 = []
+chacha20 = []
+rbac = ["role-based", "attribute-based"]
+role-based = []
+attribute-based = []
+audit = []
+compliance = ["gdpr", "hipaa", "pci-dss", "sox"]
+gdpr = []
+hipaa = []
+pci-dss = []
+sox = []
+caching = ["in-memory-cache", "redis-cache"]
+in-memory-cache = []
+redis-cache = []
+sharding = ["hash-sharding", "range-sharding", "consistent-hashing"]
+hash-sharding = []
+range-sharding = []
+consistent-hashing = []
+ffi = ["c-bindings", "python-bindings"]
+c-bindings = []
+python-bindings = []
+java-bindings = []
+go-bindings = []
+wasm-bindings = []
+enterprise = ["all-security", "sharding", "high-availability"]
+high-availability = []
+experimental = ["quantum-resistant", "homomorphic-encryption"]
+quantum-resistant = []
+homomorphic-encryption = []

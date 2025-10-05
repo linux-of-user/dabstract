@@ -1,0 +1,677 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: universal-db-abstraction
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: api
+    version: v0.1.0
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+    service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+spec:
+  type: ClusterIP
+  selector:
+    app: universal-db-abstraction
+    component: api
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    protocol: TCP
+  - name: https
+    port: 443
+    targetPort: http
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: universal-db-abstraction-headless
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: api
+    version: v0.1.0
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app: universal-db-abstraction
+    component: api
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: universal-db-abstraction-lb
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: api
+    version: v0.1.0
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "tcp"
+    service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-interval: "10"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-timeout: "5"
+    service.beta.kubernetes.io/aws-load-balancer-healthy-threshold: "2"
+    service.beta.kubernetes.io/aws-load-balancer-unhealthy-threshold: "2"
+spec:
+  type: LoadBalancer
+  selector:
+    app: universal-db-abstraction
+    component: api
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    protocol: TCP
+  - name: https
+    port: 443
+    targetPort: http
+    protocol: TCP
+  sessionAffinity: ClientIP
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+  - 0.0.0.0/0
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: universal-db-abstraction-ingress
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: api
+    version: v0.1.0
+  annotations:
+    # Ingress controller annotations (nginx example)
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+    
+    # Timeouts
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    
+    # Body size
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    
+    # CORS
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+    
+    # Security headers
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-XSS-Protection: 1; mode=block";
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains";
+    
+    # Certificate manager (cert-manager)
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    cert-manager.io/acme-challenge-type: "http01"
+spec:
+  tls:
+  - hosts:
+    - api.universal-db.example.com
+    - universal-db.example.com
+    secretName: universal-db-tls-cert
+  rules:
+  - host: api.universal-db.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: universal-db-abstraction
+            port:
+              name: http
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: universal-db-abstraction
+            port:
+              name: http
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: universal-db-abstraction
+            port:
+              name: http
+      - path: /metrics
+        pathType: Prefix
+        backend:
+          service:
+            name: universal-db-abstraction
+            port:
+              name: metrics
+  - host: universal-db.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: universal-db-abstraction
+            port:
+              name: http
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: universal-db-config
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: config
+data:
+  # Application configuration
+  app.env: "production"
+  app.log_level: "info"
+  app.workers: "4"
+  
+  # Server configuration
+  server.host: "0.0.0.0"
+  server.port: "8080"
+  server.metrics_port: "9090"
+  server.health_port: "8081"
+  server.request_timeout: "30"
+  server.keep_alive: "60"
+  
+  # Database pool configuration
+  db.pool.max_size: "100"
+  db.pool.min_idle: "10"
+  db.pool.max_lifetime: "1800"
+  db.pool.idle_timeout: "600"
+  db.connection.timeout: "30"
+  db.connection.max_retries: "3"
+  db.connection.retry_delay: "5"
+  
+  # Cache configuration
+  cache.enabled: "true"
+  cache.ttl: "3600"
+  cache.max_size: "10000"
+  cache.eviction_policy: "lru"
+  
+  # Redis configuration
+  redis.host: "redis-service.default.svc.cluster.local"
+  redis.port: "6379"
+  redis.db: "0"
+  redis.pool_size: "50"
+  redis.connection_timeout: "5"
+  redis.command_timeout: "10"
+  redis.cluster_enabled: "false"
+  
+  # Sharding configuration
+  sharding.enabled: "true"
+  sharding.strategy: "consistent-hash"
+  sharding.shard_count: "4"
+  sharding.rebalance_threshold: "0.2"
+  sharding.virtual_nodes: "150"
+  
+  # Security configuration
+  security.encryption.enabled: "true"
+  security.encryption.algorithm: "aes-256-gcm"
+  security.rbac.enabled: "true"
+  security.rbac.cache_ttl: "300"
+  security.audit.enabled: "true"
+  security.audit.log_level: "info"
+  security.audit.retention_days: "90"
+  security.tls.enabled: "true"
+  security.tls.min_version: "1.3"
+  
+  # Authentication configuration
+  auth.jwt.enabled: "true"
+  auth.jwt.expiration: "3600"
+  auth.jwt.refresh_expiration: "86400"
+  auth.jwt.algorithm: "HS256"
+  auth.oauth2.enabled: "false"
+  auth.mfa.enabled: "false"
+  
+  # Rate limiting configuration
+  rate_limit.enabled: "true"
+  rate_limit.requests_per_second: "100"
+  rate_limit.burst_size: "200"
+  rate_limit.window_size: "60"
+  
+  # Monitoring configuration
+  monitoring.enabled: "true"
+  monitoring.metrics_enabled: "true"
+  monitoring.tracing_enabled: "true"
+  monitoring.tracing_sample_rate: "0.1"
+  
+  # Feature flags
+  features.sql_support: "true"
+  features.nosql_support: "true"
+  features.caching: "true"
+  features.sharding: "true"
+  features.encryption: "true"
+  features.rbac: "true"
+  features.audit_logging: "true"
+  features.multi_tenancy: "false"
+  features.experimental: "false"
+  
+  # Database adapter configuration
+  adapters.postgres.enabled: "true"
+  adapters.mysql.enabled: "true"
+  adapters.sqlite.enabled: "false"
+  adapters.mssql.enabled: "false"
+  adapters.mongodb.enabled: "true"
+  adapters.redis.enabled: "true"
+  adapters.cassandra.enabled: "false"
+  adapters.elasticsearch.enabled: "false"
+  
+  # Performance tuning
+  performance.query_cache_size: "1000"
+  performance.prepared_statement_cache: "true"
+  performance.connection_pool_warmup: "true"
+  performance.async_workers: "8"
+  
+  # Compliance configuration
+  compliance.gdpr.enabled: "false"
+  compliance.hipaa.enabled: "false"
+  compliance.pci_dss.enabled: "false"
+  compliance.sox.enabled: "false"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: universal-db-secrets
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: secrets
+type: Opaque
+stringData:
+  # Database credentials
+  database.url: "postgresql://dbuser:dbpassword@postgres-service.default.svc.cluster.local:5432/universal_db"
+  database.username: "dbuser"
+  database.password: "changeme-db-password-secure"
+  
+  # MySQL credentials
+  mysql.url: "mysql://mysqluser:mysqlpassword@mysql-service.default.svc.cluster.local:3306/universal_db"
+  mysql.username: "mysqluser"
+  mysql.password: "changeme-mysql-password-secure"
+  
+  # MongoDB credentials
+  mongodb.url: "mongodb://mongouser:mongopassword@mongodb-service.default.svc.cluster.local:27017/universal_db"
+  mongodb.username: "mongouser"
+  mongodb.password: "changeme-mongo-password-secure"
+  
+  # Redis credentials
+  redis.password: "changeme-redis-password-secure"
+  redis.url: "redis://:changeme-redis-password-secure@redis-service.default.svc.cluster.local:6379/0"
+  
+  # JWT secrets
+  jwt.secret: "changeme-jwt-secret-key-minimum-32-characters-long-for-security"
+  jwt.refresh_secret: "changeme-jwt-refresh-secret-key-minimum-32-characters-long"
+  
+  # Encryption keys
+  encryption.key: "changeme-encryption-master-key-32-bytes-base64-encoded-value"
+  encryption.salt: "changeme-encryption-salt-16-bytes-base64-encoded"
+  
+  # API keys
+  api.key: "changeme-api-key-for-external-access"
+  api.admin_key: "changeme-admin-api-key-for-privileged-access"
+  
+  # OAuth2 credentials
+  oauth2.client_id: "universal-db-client-id"
+  oauth2.client_secret: "changeme-oauth2-client-secret"
+  
+  # AWS credentials (for KMS, S3, etc.)
+  aws.access_key_id: "AKIAIOSFODNN7EXAMPLE"
+  aws.secret_access_key: "changeme-aws-secret-access-key"
+  aws.region: "us-east-1"
+  
+  # Azure credentials
+  azure.tenant_id: "changeme-azure-tenant-id"
+  azure.client_id: "changeme-azure-client-id"
+  azure.client_secret: "changeme-azure-client-secret"
+  
+  # GCP credentials
+  gcp.project_id: "universal-db-project"
+  gcp.service_account_key: |
+    {
+      "type": "service_account",
+      "project_id": "universal-db-project",
+      "private_key_id": "changeme",
+      "private_key": "-----BEGIN PRIVATE KEY-----\nchangeme\n-----END PRIVATE KEY-----\n",
+      "client_email": "universal-db@universal-db-project.iam.gserviceaccount.com",
+      "client_id": "changeme",
+      "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+      "token_uri": "https://oauth2.googleapis.com/token",
+      "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+      "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/universal-db%40universal-db-project.iam.gserviceaccount.com"
+    }
+  
+  # SMTP credentials for notifications
+  smtp.host: "smtp.example.com"
+  smtp.port: "587"
+  smtp.username: "notifications@example.com"
+  smtp.password: "changeme-smtp-password"
+  
+  # Monitoring credentials
+  prometheus.username: "prometheus"
+  prometheus.password: "changeme-prometheus-password"
+  grafana.admin_password: "changeme-grafana-admin-password"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: universal-db-tls-cert
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: tls
+type: kubernetes.io/tls
+stringData:
+  tls.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIDXTCCAkWgAwIBAgIJAKJ5VZ8VZ5VQMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
+    BAYTAkFVMRMwEQYDVQQIDApTb21lLVN0YXRlMSEwHwYDVQQKDBhJbnRlcm5ldCBX
+    aWRnaXRzIFB0eSBMdGQwHhcNMjQwMTAxMDAwMDAwWhcNMjUwMTAxMDAwMDAwWjBF
+    MQswCQYDVQQGEwJBVTETMBEGA1UECAwKU29tZS1TdGF0ZTEhMB8GA1UECgwYSW50
+    ZXJuZXQgV2lkZ2l0cyBQdHkgTHRkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIB
+    CgKCAQEA... (certificate content - replace with actual certificate)
+    -----END CERTIFICATE-----
+  tls.key: |
+    -----BEGIN PRIVATE KEY-----
+    MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC... (private key content - replace with actual key)
+    -----END PRIVATE KEY-----
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: universal-db-abstraction-netpol
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+spec:
+  podSelector:
+    matchLabels:
+      app: universal-db-abstraction
+      component: api
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: default
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    - podSelector:
+        matchLabels:
+          app: prometheus
+    ports:
+    - protocol: TCP
+      port: 8080
+    - protocol: TCP
+      port: 9090
+    - protocol: TCP
+      port: 8081
+  egress:
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 5432  # PostgreSQL
+    - protocol: TCP
+      port: 3306  # MySQL
+    - protocol: TCP
+      port: 27017 # MongoDB
+    - protocol: TCP
+      port: 6379  # Redis
+    - protocol: TCP
+      port: 9042  # Cassandra
+    - protocol: TCP
+      port: 9200  # Elasticsearch
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: kube-system
+    ports:
+    - protocol: TCP
+      port: 53   # DNS
+    - protocol: UDP
+      port: 53   # DNS
+  - to:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443  # HTTPS for external APIs
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: universal-db-app-config
+  namespace: default
+  labels:
+    app: universal-db-abstraction
+    component: config
+data:
+  config.yaml: |
+    # Universal Database Abstraction Layer Configuration
+    
+    application:
+      name: "universal-db-abstraction"
+      version: "0.1.0"
+      environment: "production"
+      log_level: "info"
+      
+    server:
+      host: "0.0.0.0"
+      port: 8080
+      metrics_port: 9090
+      health_port: 8081
+      workers: 4
+      max_connections: 10000
+      request_timeout: 30
+      keep_alive: 60
+      
+    database:
+      default_adapter: "postgres"
+      pool:
+        max_size: 100
+        min_idle: 10
+        max_lifetime: 1800
+        idle_timeout: 600
+        connection_timeout: 30
+      retry:
+        max_attempts: 3
+        delay_seconds: 5
+        backoff_multiplier: 2
+      
+    cache:
+      enabled: true
+      default_ttl: 3600
+      max_size: 10000
+      eviction_policy: "lru"
+      redis:
+        enabled: true
+        cluster: false
+        pool_size: 50
+      memory:
+        enabled: true
+        size_mb: 512
+      
+    sharding:
+      enabled: true
+      strategy: "consistent-hash"
+      shard_count: 4
+      virtual_nodes: 150
+      rebalance:
+        enabled: true
+        threshold: 0.2
+        check_interval: 300
+      
+    security:
+      encryption:
+        enabled: true
+        algorithm: "aes-256-gcm"
+        key_rotation_days: 90
+      rbac:
+        enabled: true
+        cache_ttl: 300
+        default_role: "user"
+      audit:
+        enabled: true
+        log_level: "info"
+        retention_days: 90
+        async_logging: true
+      tls:
+        enabled: true
+        min_version: "1.3"
+        cipher_suites:
+          - "TLS_AES_256_GCM_SHA384"
+          - "TLS_CHACHA20_POLY1305_SHA256"
+          - "TLS_AES_128_GCM_SHA256"
+      
+    authentication:
+      jwt:
+        enabled: true
+        expiration: 3600
+        refresh_expiration: 86400
+        algorithm: "HS256"
+      oauth2:
+        enabled: false
+      mfa:
+        enabled: false
+      
+    rate_limiting:
+      enabled: true
+      requests_per_second: 100
+      burst_size: 200
+      window_size: 60
+      
+    monitoring:
+      enabled: true
+      metrics:
+        enabled: true
+        path: "/metrics"
+      tracing:
+        enabled: true
+        sample_rate: 0.1
+        exporter: "otlp"
+      logging:
+        format: "json"
+        output: "stdout"
+      
+    features:
+      sql_support: true
+      nosql_support: true
+      caching: true
+      sharding: true
+      encryption: true
+      rbac: true
+      audit_logging: true
+      multi_tenancy: false
+      experimental: false
+      
+    adapters:
+      postgres:
+        enabled: true
+        max_connections: 50
+      mysql:
+        enabled: true
+        max_connections: 50
+      sqlite:
+        enabled: false
+      mongodb:
+        enabled: true
+        max_connections: 50
+      redis:
+        enabled: true
+        max_connections: 50
+      
+    performance:
+      query_cache_size: 1000
+      prepared_statement_cache: true
+      connection_pool_warmup: true
+      async_workers: 8
+      vectorized_execution: true
+      
+    compliance:
+      gdpr:
+        enabled: false
+        data_retention_days: 365
+      hipaa:
+        enabled: false
+      pci_dss:
+        enabled: false
+      sox:
+        enabled: false
+
+  logging.yaml: |
+    # Logging configuration
+    appenders:
+      stdout:
+        kind: console
+        encoder:
+          pattern: "{d(%Y-%m-%d %H:%M:%S)} [{l}] {t} - {m}{n}"
+      
+      file:
+        kind: file
+        path: "/app/logs/application.log"
+        encoder:
+          pattern: "{d(%Y-%m-%d %H:%M:%S)} [{l}] {t} - {m}{n}"
+        
+      audit:
+        kind: file
+        path: "/app/logs/audit.log"
+        encoder:
+          pattern: "{d(%Y-%m-%d %H:%M:%S)} [{l}] {t} - {m}{n}"
+    
+    root:
+      level: info
+      appenders:
+        - stdout
+        - file
+    
+    loggers:
+      universal_db_security:
+        level: info
+        appenders:
+          - audit
+        additive: false

@@ -1,0 +1,77 @@
+[package]
+name = "universal-db-core"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "Core database abstraction layer providing foundational traits and types for universal database operations"
+repository.workspace = true
+keywords = ["database", "abstraction", "core", "sql", "async"]
+categories = ["database", "api-bindings"]
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Database drivers - SQL
+sqlx = { workspace = true, optional = true }
+diesel = { workspace = true, optional = true }
+sea-orm = { workspace = true, optional = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Observability
+tracing = { workspace = true }
+
+# SQL parsing
+sqlparser = { workspace = true }
+nom = { workspace = true }
+
+# Additional utilities
+uuid = { workspace = true }
+chrono = { workspace = true }
+url = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }
+testcontainers = { workspace = true }
+mockall = { workspace = true }
+fake = { workspace = true }
+tempfile = { workspace = true }
+serial_test = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["postgres", "mysql", "sqlite"]
+
+# Database backends
+postgres = ["sqlx?/postgres", "diesel?/postgres", "sea-orm?/sqlx-postgres"]
+mysql = ["sqlx?/mysql", "diesel?/mysql", "sea-orm?/sqlx-mysql"]
+sqlite = ["sqlx?/sqlite", "diesel?/sqlite", "sea-orm?/sqlx-sqlite"]
+mssql = ["sqlx?/mssql"]
+
+# SQL driver selection
+with-sqlx = ["sqlx"]
+with-diesel = ["diesel"]
+with-sea-orm = ["sea-orm"]
+
+# All SQL databases
+all-sql = ["postgres", "mysql", "sqlite", "mssql"]
+
+# Full feature set
+full = ["all-sql", "with-sqlx", "with-diesel", "with-sea-orm"]
